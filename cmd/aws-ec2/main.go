@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/glhou/aws-ec2/internal/aws"
 	"github.com/glhou/aws-ec2/internal/config"
+	tui "github.com/glhou/aws-ec2/internal/tui"
 )
 
 func main() {
@@ -25,7 +26,7 @@ func main() {
 	if len(regionsFlag) > 0 {
 		// Use CLI flag if provided (highest priority override)
 		var err error
-		regions, err = cfg.parseRegions(regionsFlag)
+		regions, err = cfg.ParseRegions(regionsFlag)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error parsing regions flag: %v\n", err)
 			os.Exit(1)

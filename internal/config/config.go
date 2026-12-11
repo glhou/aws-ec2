@@ -65,12 +65,12 @@ func (c *ConfigManager) Load() ([]string, error) {
 func (c *ConfigManager) loadFromEnv() ([]string, error) {
 	// Try AWS_REGIONS first (standard format)
 	if env := os.Getenv("AWS_REGIONS"); env != "" {
-		return c.parseRegions(env)
+		return c.ParseRegions(env)
 	}
 
 	// Try AWS_EC2_REGIONS (project-specific format)
 	if env := os.Getenv("AWS_EC2_REGIONS"); env != "" {
-		return c.parseRegions(env)
+		return c.ParseRegions(env)
 	}
 
 	return nil, nil
@@ -132,14 +132,15 @@ func (c *ConfigManager) loadFromFile() ([]string, error) {
 func (c *ConfigManager) loadFromCommand() ([]string, error) {
 	// Check for --regions flag in environment (simulating CLI args)
 	if env := os.Getenv("AWS_EC2_REGIONS_CLI"); env != "" {
-		return c.parseRegions(env)
+		return c.ParseRegions(env)
 	}
 
 	return nil, nil
 }
 
-// parseRegions parses a comma-separated string into []string.
-func (c *ConfigManager) parseRegions(input string) ([]string, error) {
+// ParseRegions parses a comma-separated string into []string.
+// This method is exported for use by external packages like main.go.
+func (c *ConfigManager) ParseRegions(input string) ([]string, error) {
 	// Trim whitespace from input
 	input = strings.TrimSpace(input)
 
