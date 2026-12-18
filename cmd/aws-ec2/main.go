@@ -13,11 +13,20 @@ import (
 
 func main() {
 	var regionsFlag string
+	initConfig := flag.Bool("init", false, "Create the config file at ~/.config/aws-ec2/config.yaml and exit")
 	flag.StringVar(&regionsFlag, "regions", "", "Comma-separated list of AWS regions (overrides config)")
 
 	flag.Parse()
 
 	cfg := config.NewConfigManager()
+
+	if *initConfig {
+		if err := cfg.EnsureFile(); err != nil {
+			fmt.Fprintf(os.Stderr, "Error creating config file: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	var regions []string
 	if len(regionsFlag) > 0 {

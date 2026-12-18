@@ -1,14 +1,19 @@
 package config
 
 import (
-	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"gopkg.in/yaml.v3"
 )
+
+type FileConfig struct {
+	Regions []string `yaml:"regions"`
+}
 
 type ConfigManager struct {
 	regions []string
@@ -19,32 +24,32 @@ func NewConfigManager() *ConfigManager {
 }
 
 func (c *ConfigManager) Load() ([]string, error) {
+	if err := c.EnsureFile(); err != nil {
+		return nil, err
+	}
+
 	envRegions, err := c.loadFromEnv()
 	if err == nil && len(envRegions) > 0 {
 		c.regions = c.normalizeRegions(envRegions)
 		return c.regions, nil
 	}
 
-	if envRegions == nil {
-		fileRegions, err := c.loadFromFile()
-		if err != nil {
-			return nil, fmt.Errorf("failed to load config file: %w", err)
-		}
-		c.regions = c.normalizeRegions(fileRegions)
-		if len(c.regions) > 0 {
-			return c.regions, nil
-		}
+	fileRegions, err := c.loadFromFile()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load config file: %w", err)
+	}
+	c.regions = c.normalizeRegions(fileRegions)
+	if len(c.regions) > 0 {
+		return c.regions, nil
 	}
 
-	if len(c.regions) == 0 {
-		cmdRegions, err := c.loadFromCommand()
-		if err != nil {
-			return nil, fmt.Errorf("failed to load command arguments: %w", err)
-		}
-		c.regions = c.normalizeRegions(cmdRegions)
-		if len(c.regions) > 0 {
-			return c.regions, nil
-		}
+	cmdRegions, err := c.loadFromCommand()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load command arguments: %w", err)
+	}
+	c.regions = c.normalizeRegions(cmdRegions)
+	if len(c.regions) > 0 {
+		return c.regions, nil
 	}
 
 	return []string{}, nil
@@ -62,51 +67,71 @@ func (c *ConfigManager) loadFromEnv() ([]string, error) {
 	return nil, nil
 }
 
-func (c *ConfigManager) loadFromFile() ([]string, error) {
-	configPath := filepath.Join(os.Getenv("HOME"), ".config", "aws-ec2", "config.yaml")
+func configDir() string {
+	return filepath.Join(os.Getenv("HOME"), ".config", "aws-ec2")
+}
 
-	if _, err := os.Stat(filepath.Dir(configPath)); os.IsNotExist(err) {
-		return nil, fmt.Errorf("config directory not found: %s", filepath.Dir(configPath))
-	}
-
-	file, err := os.Open(configPath)
+func configFile() (string, error) {
+	dir := configDir()
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open config file: %w", err)
+		return "", err
 	}
-	defer file.Close()
-
-	var regions []string
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-
-		if line == "" || strings.HasPrefix(line, "#") {
+	for _, entry := range entries {
+		if entry.IsDir() {
 			continue
 		}
-
-		if strings.HasPrefix(line, "- ") {
-			region := strings.TrimPrefix(line, "- ")
-			region = strings.TrimSpace(region)
-
-			if region != "" {
-				regions = append(regions, region)
-			}
-		} else if strings.Contains(line, ":") {
-			parts := strings.SplitN(line, ": ", 2)
-			if len(parts) == 2 {
-				regionStr := strings.TrimSpace(strings.TrimPrefix(parts[1], "["))
-				if regionStr != "" {
-					regions = append(regions, strings.Split(regionStr, ",")...)
-				}
-			}
+		name := entry.Name()
+		ext := strings.ToLower(filepath.Ext(name))
+		if ext == ".yaml" || ext == ".yml" {
+			return filepath.Join(dir, name), nil
 		}
 	}
+	return "", nil
+}
 
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("failed to read config file: %w", err)
+func (c *ConfigManager) loadFromFile() ([]string, error) {
+	path, err := configFile()
+	if err != nil {
+		return nil, err
+	}
+	if path == "" {
+		return nil, nil
 	}
 
-	return regions, nil
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read config file %s: %w", path, err)
+	}
+
+	var fc FileConfig
+	if err := yaml.Unmarshal(data, &fc); err != nil {
+		return nil, fmt.Errorf("failed to parse config file %s: %w", path, err)
+	}
+
+	return fc.Regions, nil
+}
+
+func (c *ConfigManager) EnsureFile() error {
+	dir := configDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("failed to create config directory: %w", err)
+	}
+
+	path, err := configFile()
+	if err != nil {
+		return err
+	}
+	if path != "" {
+		return nil
+	}
+
+	path = filepath.Join(dir, "config.yaml")
+	content := "regions:\n  - us-east-1\n"
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		return fmt.Errorf("failed to create config file: %w", err)
+	}
+	return nil
 }
 
 func (c *ConfigManager) loadFromCommand() ([]string, error) {
@@ -121,7 +146,7 @@ func (c *ConfigManager) ParseRegions(input string) ([]string, error) {
 	input = strings.TrimSpace(input)
 
 	if input == "" {
-		return nil, fmt.Errorf("empty region list")
+		return nil, errors.New("empty region list")
 	}
 
 	parts := strings.Split(input, ",")
@@ -135,7 +160,7 @@ func (c *ConfigManager) ParseRegions(input string) ([]string, error) {
 	}
 
 	if len(regions) == 0 {
-		return nil, fmt.Errorf("no valid regions found")
+		return nil, errors.New("no valid regions found")
 	}
 
 	return regions, nil
