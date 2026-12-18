@@ -12,19 +12,15 @@ import (
 )
 
 func main() {
-	// Parse command-line flags
 	var regionsFlag string
 	flag.StringVar(&regionsFlag, "regions", "", "Comma-separated list of AWS regions (overrides config)")
 
-	// Parse flags
 	flag.Parse()
 
-	// Create configuration manager and load regions
 	cfg := config.NewConfigManager()
 
 	var regions []string
 	if len(regionsFlag) > 0 {
-		// Use CLI flag if provided (highest priority override)
 		var err error
 		regions, err = cfg.ParseRegions(regionsFlag)
 		if err != nil {
@@ -32,7 +28,6 @@ func main() {
 			os.Exit(1)
 		}
 	} else {
-		// Otherwise, use loaded configuration from env/config file
 		var err error
 		regions, err = cfg.Load()
 		if err != nil {
@@ -46,7 +41,6 @@ func main() {
 		regions = []string{"us-east-1"}
 	}
 
-	// List instances in the configured regions
 	instances, err := aws.ListInstances(regions)
 
 	if err != nil {
